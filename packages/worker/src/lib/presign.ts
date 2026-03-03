@@ -76,6 +76,69 @@ function formatAmzDate(date: Date): { amzDate: string; dateStamp: string } {
 	};
 }
 
+export async function createPresignedGetUrl(
+	params: PresignParams,
+): Promise<string> {
+	const expiresIn = params.expiresIn ?? 3600;
+	const now = new Date();
+	const { amzDate, dateStamp } = formatAmzDate(now);
+
+	const host = `${params.accountId}.r2.cloudflarestorage.com`;
+	const encodedKey = params.key
+		.split("/")
+		.map((segment) => encodeURIComponent(segment))
+		.join("/");
+	const canonicalUri = `/${params.bucketName}/${encodedKey}`;
+	const credentialScope = `${dateStamp}/${REGION}/${SERVICE}/aws4_request`;
+	const credential = `${params.accessKeyId}/${credentialScope}`;
+
+	const queryParams = new Map<string, string>([
+		["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+		["X-Amz-Credential", credential],
+		["X-Amz-Date", amzDate],
+		["X-Amz-Expires", String(expiresIn)],
+		["X-Amz-SignedHeaders", "host"],
+	]);
+
+	const canonicalQueryString = Array.from(queryParams.entries())
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+		.join("&");
+
+	const canonicalHeaders = `host:${host}\n`;
+	const signedHeaders = "host";
+
+	const canonicalRequest = [
+		"GET",
+		canonicalUri,
+		canonicalQueryString,
+		canonicalHeaders,
+		signedHeaders,
+		"UNSIGNED-PAYLOAD",
+	].join("\n");
+
+	const canonicalRequestHash = await sha256Hex(canonicalRequest);
+
+	const stringToSign = [
+		"AWS4-HMAC-SHA256",
+		amzDate,
+		credentialScope,
+		canonicalRequestHash,
+	].join("\n");
+
+	const signingKey = await getSigningKey({
+		secretAccessKey: params.secretAccessKey,
+		dateStamp,
+		region: REGION,
+		service: SERVICE,
+	});
+
+	const signatureBuffer = await hmacSha256(signingKey, stringToSign);
+	const signature = toHex(signatureBuffer);
+
+	return `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
+}
+
 export async function createPresignedPutUrl(
 	params: PresignParams,
 ): Promise<string> {

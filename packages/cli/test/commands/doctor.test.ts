@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import { parseBranchFromRefs, parseSessionStartTime } from "@/commands/doctor";
+import { parseBranchFromRefs, parseSessionStartTime } from "@/lib/git-log";
 import { readPending } from "@/lib/pending";
 
 let tempDir: string;

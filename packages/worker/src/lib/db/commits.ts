@@ -7,6 +7,8 @@ import type {
 	CommitRow,
 	CommitShaDetailRow,
 	CommitWithSessionRow,
+	ExportCommitRow,
+	ExportCommitsFilter,
 	InsertCommitParams,
 	QueryCommitResult,
 	QueryCommitsFilter,
@@ -347,6 +349,71 @@ class CommitDataLayer extends BaseDataLayer {
 				.then(() => undefined),
 			source: "dl.commits.linkSession",
 			code: "CREATE_FAILED",
+		});
+	}
+
+	exportAll(
+		filter: ExportCommitsFilter,
+	): Promise<Result<ExportCommitRow[], DBError>> {
+		const conditions: string[] = [];
+		const bindings: unknown[] = [];
+
+		if (filter.org && filter.repo) {
+			conditions.push("c.org = ? AND c.repo = ?");
+			bindings.push(filter.org, filter.repo);
+		} else if (filter.org) {
+			conditions.push("c.org = ?");
+			bindings.push(filter.org);
+		} else if (filter.repo) {
+			conditions.push("c.repo = ?");
+			bindings.push(filter.repo);
+		}
+		if (filter.since) {
+			conditions.push("c.committed_at >= ?");
+			bindings.push(filter.since);
+		}
+		if (filter.until) {
+			conditions.push("c.committed_at <= ?");
+			bindings.push(filter.until);
+		}
+		if (filter.sessionIds && filter.sessionIds.length > 0) {
+			const placeholders = filter.sessionIds.map(() => "?").join(", ");
+			conditions.push(`c.session_id IN (${placeholders})`);
+			bindings.push(...filter.sessionIds);
+		}
+
+		const where =
+			conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+		return this.run({
+			promise: (async () => {
+				const rows = await this.db
+					.prepare(
+						`SELECT c.* FROM commits c ${where} ORDER BY c.committed_at ASC`,
+					)
+					.bind(...bindings)
+					.all<CommitRow>()
+					.then((r) => r.results);
+
+				// Fetch files for each unique commit SHA
+				const uniqueShas = [...new Set(rows.map((r) => r.commit_sha))];
+				const filesMap = new Map<string, CommitFileRow[]>();
+				for (const sha of uniqueShas) {
+					const files = await this.db
+						.prepare("SELECT * FROM commit_files WHERE commit_sha = ?")
+						.bind(sha)
+						.all<CommitFileRow>()
+						.then((r) => r.results);
+					filesMap.set(sha, files);
+				}
+
+				return rows.map((row) => ({
+					...row,
+					files: filesMap.get(row.commit_sha) ?? [],
+				}));
+			})(),
+			source: "dl.commits.exportAll",
+			code: "GET_FAILED",
 		});
 	}
 

@@ -275,6 +275,21 @@ pnpm --filter @residue/worker test       # worker tests
 - **User management.** The super admin (`ADMIN_USERNAME`) can create additional users via the settings UI or API. Instances can be set to public or private mode.
 - **Never block git.** Hooks exit 0 even on errors. Session capture and sync are best-effort.
 
+## Known Issues
+
+### `post-commit` hook causes `index.lock` race condition
+
+`residue capture` runs git operations internally. When the `post-commit` hook fires it as a background process (`&`), the next `git commit` can start before `residue capture` finishes, causing a `fatal: Unable to create '.git/index.lock': File exists` error.
+
+Workaround: wait for the lock to release before running capture:
+
+```sh
+#!/bin/sh
+(while [ -f .git/index.lock ]; do sleep 0.1; done; residue capture) >/dev/null 2>&1 &
+```
+
+Proper fix: `residue capture` should either avoid holding `index.lock` or `residue init` should generate a hook that prevents the race.
+
 ## Troubleshooting
 
 ### `R2 upload failed` / `SignatureDoesNotMatch`

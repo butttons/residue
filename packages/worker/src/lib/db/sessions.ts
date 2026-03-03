@@ -2,6 +2,7 @@ import { BaseDataLayer } from "./_base";
 import type { DBError } from "./_error";
 import type { Result } from "./_result";
 import type {
+	ExportSessionsFilter,
 	QuerySessionResult,
 	QuerySessionsFilter,
 	SessionCommitRow,
@@ -133,6 +134,60 @@ class SessionDataLayer extends BaseDataLayer {
 				.all<QuerySessionResult>()
 				.then((r) => r.results),
 			source: "dl.sessions.query",
+			code: "GET_FAILED",
+		});
+	}
+
+	exportAll(
+		filter: ExportSessionsFilter,
+	): Promise<Result<SessionRow[], DBError>> {
+		const conditions: string[] = [];
+		const bindings: unknown[] = [];
+
+		if (filter.agent) {
+			conditions.push("agent = ?");
+			bindings.push(filter.agent);
+		}
+		if (filter.org && filter.repo) {
+			conditions.push(
+				"id IN (SELECT DISTINCT session_id FROM commits WHERE org = ? AND repo = ?)",
+			);
+			bindings.push(filter.org, filter.repo);
+		} else if (filter.org) {
+			conditions.push(
+				"id IN (SELECT DISTINCT session_id FROM commits WHERE org = ?)",
+			);
+			bindings.push(filter.org);
+		} else if (filter.repo) {
+			conditions.push(
+				"id IN (SELECT DISTINCT session_id FROM commits WHERE repo = ?)",
+			);
+			bindings.push(filter.repo);
+		}
+		if (filter.since) {
+			conditions.push("created_at >= ?");
+			bindings.push(filter.since);
+		}
+		if (filter.until) {
+			conditions.push("created_at <= ?");
+			bindings.push(filter.until);
+		}
+		if (filter.sessionIds && filter.sessionIds.length > 0) {
+			const placeholders = filter.sessionIds.map(() => "?").join(", ");
+			conditions.push(`id IN (${placeholders})`);
+			bindings.push(...filter.sessionIds);
+		}
+
+		const where =
+			conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+		return this.run({
+			promise: this.db
+				.prepare(`SELECT * FROM sessions ${where} ORDER BY created_at ASC`)
+				.bind(...bindings)
+				.all<SessionRow>()
+				.then((r) => r.results),
+			source: "dl.sessions.exportAll",
 			code: "GET_FAILED",
 		});
 	}

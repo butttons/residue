@@ -1,11 +1,14 @@
 #!/usr/bin/env bun
 
 import { Command } from "commander";
+import { backfill } from "@/commands/backfill";
 import { capture } from "@/commands/capture";
 import { clear } from "@/commands/clear";
 import { context } from "@/commands/context";
 import { doctor } from "@/commands/doctor";
+import { exportData } from "@/commands/export";
 import { hookClaudeCode } from "@/commands/hook";
+import { importData } from "@/commands/import";
 import { init } from "@/commands/init";
 import { login } from "@/commands/login";
 import { push } from "@/commands/push";
@@ -138,6 +141,130 @@ program
 		"Retroactively link orphaned sessions to commits by matching timestamps",
 	)
 	.action(wrapCommand(() => doctor()));
+
+program
+	.command("export")
+	.description("Export sessions and blobs from a worker into a local folder")
+	.argument(
+		"<output-dir>",
+		"Directory to write the export into (must not exist)",
+	)
+	.option(
+		"--since <date>",
+		"Only sessions created after this date (unix, 30d, 2w, 2025-01-01)",
+	)
+	.option("--until <date>", "Only sessions created before this date")
+	.option("--agent <name>", "Filter by agent (claude-code, pi, opencode)")
+	.option("--org <name>", "Filter by org")
+	.option("--repo <name>", "Filter by repo")
+	.option(
+		"--session <id>",
+		"Export a specific session (repeatable)",
+		(v: string, acc: string[]) => [...acc, v],
+		[] as string[],
+	)
+	.option("--dry-run", "Print what would be exported without writing")
+	.action(
+		wrapCommand(
+			(
+				outputDir: string,
+				opts: {
+					since?: string;
+					until?: string;
+					agent?: string;
+					org?: string;
+					repo?: string;
+					session: string[];
+					dryRun?: boolean;
+				},
+			) =>
+				exportData({
+					outputDir,
+					since: opts.since,
+					until: opts.until,
+					agent: opts.agent,
+					org: opts.org,
+					repo: opts.repo,
+					sessionIds: opts.session,
+					isDryRun: opts.dryRun,
+				}),
+		),
+	);
+
+program
+	.command("import")
+	.description("Import sessions from an export folder into a worker")
+	.argument("<input-dir>", "Directory produced by 'residue export'")
+	.option("--since <date>", "Only import sessions created after this date")
+	.option("--until <date>", "Only import sessions created before this date")
+	.option("--agent <name>", "Filter by agent")
+	.option("--org <name>", "Filter by org")
+	.option("--repo <name>", "Filter by repo")
+	.option(
+		"--session <id>",
+		"Import a specific session (repeatable)",
+		(v: string, acc: string[]) => [...acc, v],
+		[] as string[],
+	)
+	.option("--dry-run", "Print what would be imported without writing")
+	.action(
+		wrapCommand(
+			(
+				inputDir: string,
+				opts: {
+					since?: string;
+					until?: string;
+					agent?: string;
+					org?: string;
+					repo?: string;
+					session: string[];
+					dryRun?: boolean;
+				},
+			) =>
+				importData({
+					inputDir,
+					since: opts.since,
+					until: opts.until,
+					agent: opts.agent,
+					org: opts.org,
+					repo: opts.repo,
+					sessionIds: opts.session,
+					isDryRun: opts.dryRun,
+				}),
+		),
+	);
+
+program
+	.command("backfill")
+	.description(
+		"Discover unregistered agent sessions on disk, match them to commits, and sync",
+	)
+	.option("--agent <name>", "Limit to one agent (claude-code, pi, opencode)")
+	.option(
+		"--since <date>",
+		"Only consider session files active after this date",
+	)
+	.option(
+		"--until <date>",
+		"Only consider session files active before this date",
+	)
+	.option("--dry-run", "Print what would be registered without writing")
+	.action(
+		wrapCommand(
+			(opts: {
+				agent?: string;
+				since?: string;
+				until?: string;
+				dryRun?: boolean;
+			}) =>
+				backfill({
+					agent: opts.agent,
+					since: opts.since,
+					until: opts.until,
+					isDryRun: opts.dryRun,
+				}),
+		),
+	);
 
 const queryCmd = program
 	.command("query")

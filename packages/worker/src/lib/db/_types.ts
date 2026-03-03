@@ -241,6 +241,27 @@ type DayOfWeekDistribution = {
 	sessionCount: number;
 };
 
+type ExportSessionsFilter = {
+	agent?: string;
+	org?: string;
+	repo?: string;
+	since?: number;
+	until?: number;
+	sessionIds?: string[];
+};
+
+type ExportCommitsFilter = {
+	org?: string;
+	repo?: string;
+	since?: number;
+	until?: number;
+	sessionIds?: string[];
+};
+
+type ExportCommitRow = CommitRow & {
+	files: CommitFileRow[];
+};
+
 export type {
 	UpsertSessionParams,
 	InsertCommitParams,

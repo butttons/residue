@@ -13,6 +13,7 @@ dist/
 .tmp-build
 .residue/
 .pi/skills/worker-ops/
+.pi/skills/worker-migration/
 wrangler.local.*
 packages/worker/scripts/seed-demo.sh
 
