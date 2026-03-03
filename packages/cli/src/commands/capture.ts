@@ -1,5 +1,5 @@
 import { ok, ResultAsync, safeTry } from "neverthrow";
-import { getCurrentBranch, getCurrentSha } from "@/lib/git";
+import { getCurrentBranchFromFs, getHeadShaFromFs } from "@/lib/git";
 import type { PendingSession } from "@/lib/pending";
 import {
 	getPendingPath,
@@ -28,8 +28,8 @@ function shouldTag(session: PendingSession): boolean {
 export function capture(): ResultAsync<void, CliError> {
 	return safeTry(async function* () {
 		const [sha, branch] = yield* ResultAsync.combine([
-			getCurrentSha(),
-			getCurrentBranch(),
+			getHeadShaFromFs(),
+			getCurrentBranchFromFs(),
 		]);
 		const projectRoot = yield* getProjectRoot();
 		const pendingPath = yield* getPendingPath(projectRoot);

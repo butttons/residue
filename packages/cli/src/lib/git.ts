@@ -64,6 +64,78 @@ export function getCurrentSha(): ResultAsync<string, CliError> {
 	});
 }
 
+function getGitDir(): string {
+	return process.env.GIT_DIR ?? ".git";
+}
+
+/**
+ * Read the current HEAD SHA directly from .git/HEAD (and refs/), no subprocess.
+ * Handles both attached (ref: refs/heads/<branch>) and detached HEAD.
+ * Falls back to packed-refs when the loose ref file does not exist.
+ */
+export function getHeadShaFromFs(): ResultAsync<string, CliError> {
+	return ResultAsync.fromPromise(
+		(async () => {
+			const gitDir = getGitDir();
+			const headContent = await Bun.file(`${gitDir}/HEAD`).text();
+			const trimmed = headContent.trim();
+
+			if (trimmed.startsWith("ref: ")) {
+				const refPath = trimmed.slice(5).trim(); // e.g. "refs/heads/main"
+				const looseFile = Bun.file(`${gitDir}/${refPath}`);
+				if (await looseFile.exists()) {
+					return (await looseFile.text()).trim();
+				}
+				// Fall back to packed-refs
+				const packedRefsFile = Bun.file(`${gitDir}/packed-refs`);
+				if (await packedRefsFile.exists()) {
+					const packedRefs = await packedRefsFile.text();
+					for (const line of packedRefs.split("\n")) {
+						if (line.endsWith(` ${refPath}`)) {
+							return line.split(" ")[0]!.trim();
+						}
+					}
+				}
+				throw new CliError({
+					message: `Cannot resolve ref ${refPath}`,
+					code: "GIT_ERROR",
+				});
+			}
+
+			// Detached HEAD — the content is the bare SHA
+			return trimmed;
+		})(),
+		toCliError({
+			message: "Failed to read HEAD SHA from filesystem",
+			code: "GIT_ERROR",
+		}),
+	);
+}
+
+/**
+ * Read the current branch name directly from .git/HEAD, no subprocess.
+ * Returns "HEAD" when in detached HEAD state.
+ */
+export function getCurrentBranchFromFs(): ResultAsync<string, CliError> {
+	return ResultAsync.fromPromise(
+		(async () => {
+			const gitDir = getGitDir();
+			const headContent = await Bun.file(`${gitDir}/HEAD`).text();
+			const trimmed = headContent.trim();
+
+			if (trimmed.startsWith("ref: refs/heads/")) {
+				return trimmed.slice("ref: refs/heads/".length).trim();
+			}
+
+			return "HEAD";
+		})(),
+		toCliError({
+			message: "Failed to read branch from filesystem",
+			code: "GIT_ERROR",
+		}),
+	);
+}
+
 export function getCommitMeta(
 	sha: string,
 ): ResultAsync<
